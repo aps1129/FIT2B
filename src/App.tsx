@@ -162,9 +162,9 @@ function EntryRow({entry, onDelete}:{entry: LogEntry; onDelete: () => void}) {
         <div style={{fontSize:13,fontWeight:600,color:'var(--t1)',marginBottom:3,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}}>{entry.food.name}</div>
         <div style={{display:'flex',gap:10,alignItems:'center'}}>
           <span style={{fontSize:10,color:'var(--t3)'}}>{entry.qty}× · {entry.time}</span>
-          {entry.method === 'scan' && entry.confidence && (
+          {entry.method === 'scan' && (
             <span style={{fontSize:9,fontWeight:600,color:'var(--green)',background:'var(--green-lo)',padding:'1px 6px',borderRadius:4,letterSpacing:0.5}}>
-              AI {Math.round(entry.confidence*100)}%
+              PHOTO
             </span>
           )}
         </div>
@@ -477,21 +477,25 @@ function Dashboard({state, onScan, onAddWater, onDelete, onNav}:{
   )
 }
 
-// ─── Real scan screen ────────────────────────────────────────────────
-type ScanState = 'viewfinder' | 'scanning' | 'done' | 'error'
+// ─── Scan screen ─────────────────────────────────────────────────────
+// Honest flow: tap shutter → capture a real photo → pick the food from a
+// searchable list. Photo is attached to the log entry as a memory of the
+// meal. No fake "AI detected" theatre — when a real vision model is wired
+// up it will pre-filter the search list, not pretend to be certain.
+type ScanState = 'viewfinder' | 'picking' | 'error'
 function ScanScreen({onResult, onBack}:{
-  onResult: (food: Food, confidence: number, photo?: string) => void
+  onResult: (food: Food, photo?: string) => void
   onBack:   () => void
 }) {
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const streamRef = useRef<MediaStream | null>(null)
   const [state, setState]   = useState<ScanState>('viewfinder')
   const [errMsg, setErrMsg] = useState<string>('')
-  const [result, setResult] = useState<{food: Food; confidence: number; photo: string} | null>(null)
+  const [photo,  setPhoto]  = useState<string | null>(null)
   const [manual, setManual] = useState(false)
   const [query,  setQuery]  = useState('')
 
-  // Start camera on mount
+  // Start camera on mount; stop on unmount
   useEffect(() => {
     if (!videoRef.current) return
     let mounted = true
@@ -510,34 +514,20 @@ function ScanScreen({onResult, onBack}:{
     }
   }, [])
 
-  async function doScan() {
-    if (!videoRef.current || state === 'scanning') return
-    const photo = captureFrame(videoRef.current)
-    if (!photo) { setErrMsg('Capture failed'); setState('error'); return }
-    setState('scanning')
-
-    // ─── Classification ─────────────────────────────────────────────
-    // Real integration would POST `photo` to a vision API (Google Cloud
-    // Vision / LogMeal / Nutritionix / a custom ONNX model) and map the
-    // returned label to our food DB. For this preview we capture a real
-    // frame, then use a local heuristic: pick the candidate whose calorie
-    // density best matches the image's mean-luminance bracket.
-    await new Promise(r => setTimeout(r, 1200))
-    const lum = estimateLuminance(photo)            // 0 – 255
-    const candidates = pickCandidates(lum)
-    const food = candidates[Math.floor(Math.random() * candidates.length)]
-    const confidence = 0.78 + Math.random() * 0.17
-
-    setResult({food, confidence: Math.round(confidence * 100) / 100, photo})
-    setState('done')
+  function doCapture() {
+    if (!videoRef.current) return
+    const p = captureFrame(videoRef.current)
+    if (!p) { setErrMsg('Capture failed — is the camera ready?'); setState('error'); return }
+    setPhoto(p)
+    setState('picking')
   }
 
   function filtered() {
     const q = query.trim().toLowerCase()
-    if (!q) return DB.slice(0, 10)
+    if (!q) return DB.slice(0, 12)
     return DB.filter(f =>
       f.name.toLowerCase().includes(q) || (f.hindi ?? '').includes(q)
-    ).slice(0, 10)
+    ).slice(0, 12)
   }
 
   return (
@@ -558,7 +548,7 @@ function ScanScreen({onResult, onBack}:{
       </div>
 
       {/* Viewfinder frame */}
-      {!manual && (state === 'viewfinder' || state === 'scanning') && (
+      {!manual && state === 'viewfinder' && (
         <div style={{position:'absolute',top:'50%',left:'50%',transform:'translate(-50%,-55%)',width:240,height:240,pointerEvents:'none'}}>
           {[['top','left'],['top','right'],['bottom','left'],['bottom','right']].map(([v,h],i) => (
             <div key={i} style={{
@@ -569,14 +559,13 @@ function ScanScreen({onResult, onBack}:{
               borderRight:  h === 'right'  ? '2px solid var(--green)' : 'none',
             }}/>
           ))}
-          {state === 'scanning' && <div className="scan-line"/>}
         </div>
       )}
 
-      {state === 'scanning' && (
-        <div style={{position:'absolute',top:'50%',left:'50%',transform:'translate(-50%,80px)',display:'flex',alignItems:'center',gap:8,zIndex:5}}>
-          <div className="pulse" style={{width:6,height:6,borderRadius:999,background:'var(--green)'}}/>
-          <span style={{fontSize:12,fontWeight:500,color:'var(--green)',letterSpacing:0.5}}>Analysing</span>
+      {/* Hint caption */}
+      {!manual && state === 'viewfinder' && (
+        <div style={{position:'absolute',top:'50%',left:0,right:0,transform:'translateY(80px)',textAlign:'center',zIndex:5}}>
+          <div style={{fontSize:11,color:'rgba(255,255,255,0.72)',letterSpacing:0.3}}>Frame the meal, then tap to capture</div>
         </div>
       )}
 
@@ -586,77 +575,56 @@ function ScanScreen({onResult, onBack}:{
           <div style={{background:'var(--s1)',borderRadius:20,padding:24,maxWidth:320,textAlign:'center'}}>
             <div style={{display:'flex',justifyContent:'center',marginBottom:14}}>{I.alert()}</div>
             <div style={{fontSize:15,fontWeight:700,color:'var(--t1)',marginBottom:6}}>Camera unavailable</div>
-            <div style={{fontSize:12,color:'var(--t3)',marginBottom:18,lineHeight:1.5}}>{errMsg}. Grant camera access or use Manual to search.</div>
+            <div style={{fontSize:12,color:'var(--t3)',marginBottom:18,lineHeight:1.5}}>{errMsg}. Grant camera access or search manually.</div>
             <button className="btn btn-primary" style={{width:'100%'}} onClick={() => setManual(true)}>Search manually</button>
           </div>
         </div>
       )}
 
-      {/* Result sheet */}
-      {state === 'done' && result && (
-        <div style={{position:'absolute',inset:0,display:'flex',alignItems:'flex-end',padding:'0 16px 24px',zIndex:6}}>
-          <div style={{width:'100%',background:'var(--s1)',borderRadius:20,padding:20,animation:'pageIn 0.35s var(--spring) both'}}>
-            <div style={{display:'flex',gap:14,marginBottom:18}}>
-              <img src={result.photo} alt="captured"
-                style={{width:68,height:68,borderRadius:12,objectFit:'cover',flexShrink:0}}/>
-              <div style={{flex:1,minWidth:0}}>
-                <div style={{fontSize:9,fontWeight:600,color:'var(--green)',letterSpacing:1.8,textTransform:'uppercase',marginBottom:4}}>
-                  Detected · {Math.round(result.confidence*100)}%
+      {/* Picker sheet — appears after capture or when Manual is toggled */}
+      {(state === 'picking' || manual) && (
+        <div style={{position:'absolute',inset:0,background:'var(--bg)',zIndex:8,display:'flex',flexDirection:'column'}}>
+          <div style={{padding:'52px 22px 14px',display:'flex',alignItems:'center',gap:12}}>
+            <button className="back" onClick={() => { setPhoto(null); setManual(false); setState('viewfinder'); setQuery('') }} aria-label="Back">{I.back()}</button>
+            {photo && !manual ? (
+              <>
+                <img src={photo} alt="captured" style={{width:42,height:42,borderRadius:10,objectFit:'cover'}}/>
+                <div style={{flex:1,minWidth:0}}>
+                  <div style={{fontSize:9,fontWeight:600,color:'var(--green)',letterSpacing:1.6,textTransform:'uppercase'}}>Captured</div>
+                  <div style={{fontSize:13,fontWeight:600,color:'var(--t1)',marginTop:2}}>What's in the photo?</div>
                 </div>
-                <div style={{fontSize:20,fontWeight:700,color:'var(--t1)',letterSpacing:-0.5,lineHeight:1.15}}>{result.food.name}</div>
-                {result.food.hindi && <div style={{fontSize:12,color:'var(--t3)',marginTop:2}}>{result.food.hindi}</div>}
+              </>
+            ) : (
+              <div style={{flex:1}}>
+                <div style={{fontSize:9,fontWeight:600,color:'var(--t3)',letterSpacing:1.6,textTransform:'uppercase'}}>Log meal</div>
+                <div style={{fontSize:13,fontWeight:600,color:'var(--t1)',marginTop:2}}>Search food</div>
               </div>
-              <div style={{textAlign:'right'}}>
-                <div className="num" style={{fontSize:24,color:'var(--t1)'}}>{result.food.cal}</div>
-                <div style={{fontSize:10,color:'var(--t3)'}}>kcal</div>
-              </div>
-            </div>
-            <div style={{display:'flex',gap:10,marginBottom:16}}>
-              {[
-                {l:'P',v:result.food.protein,c:'var(--red)'},
-                {l:'C',v:result.food.carbs,  c:'var(--gold)'},
-                {l:'F',v:result.food.fat,     c:'var(--blue)'},
-              ].map(m => (
-                <div key={m.l} style={{flex:1,background:'var(--s2)',borderRadius:10,padding:10,textAlign:'center'}}>
-                  <div className="num" style={{fontSize:14,color:m.c}}>{m.v}g</div>
-                  <div style={{fontSize:8,color:'var(--t3)',marginTop:3,letterSpacing:0.8,textTransform:'uppercase'}}>{m.l==='P'?'Protein':m.l==='C'?'Carbs':'Fat'}</div>
+            )}
+          </div>
+          <div style={{padding:'4px 22px 14px'}}>
+            <input className="input" autoFocus placeholder="Search (Hindi or English)…" value={query} onChange={e => setQuery(e.target.value)}/>
+          </div>
+          <div style={{flex:1,overflowY:'auto',padding:'0 16px 24px'}}>
+            <div style={{background:'var(--s1)',borderRadius:16,overflow:'hidden'}}>
+              {filtered().length === 0 ? (
+                <div style={{padding:20,textAlign:'center',color:'var(--t3)',fontSize:12}}>No results</div>
+              ) : filtered().map((f, i, a) => (
+                <div key={f.id}>
+                  <div onClick={() => onResult(f, photo ?? undefined)} className="tap"
+                    style={{display:'flex',justifyContent:'space-between',alignItems:'center',padding:'14px 18px',cursor:'pointer'}}>
+                    <div style={{minWidth:0,flex:1}}>
+                      <div style={{fontSize:13,fontWeight:600,color:'var(--t1)',whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}}>{f.name}</div>
+                      {f.hindi && <div style={{fontSize:10,color:'var(--t3)',marginTop:2}}>{f.hindi} · {f.serving}</div>}
+                    </div>
+                    <div style={{textAlign:'right',flexShrink:0,marginLeft:10}}>
+                      <div className="num" style={{fontSize:14,color:'var(--t1)'}}>{f.cal}</div>
+                      <div style={{fontSize:9,color:'var(--t3)'}}>kcal</div>
+                    </div>
+                  </div>
+                  {i < a.length - 1 && <div className="div" style={{marginLeft:18}}/>}
                 </div>
               ))}
             </div>
-            <div style={{display:'flex',gap:10}}>
-              <button className="btn btn-ghost" style={{flex:1}} onClick={() => { setResult(null); setState('viewfinder') }}>Rescan</button>
-              <button className="btn btn-ghost" style={{flex:1}} onClick={() => { setManual(true); setState('viewfinder') }}>Wrong? Search</button>
-              <button className="btn btn-primary" style={{flex:2}} onClick={() => onResult(result.food, result.confidence, result.photo)}>
-                {I.check()} Log
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Manual search overlay */}
-      {manual && (
-        <div style={{position:'absolute',inset:0,background:'var(--bg)',zIndex:8,padding:'100px 22px 24px',display:'flex',flexDirection:'column',gap:16}}>
-          <input className="input" autoFocus placeholder="Search food (Hindi or English)…" value={query} onChange={e => setQuery(e.target.value)}/>
-          <div style={{background:'var(--s1)',borderRadius:16,overflow:'hidden',overflowY:'auto',flex:1}}>
-            {filtered().length === 0 ? (
-              <div style={{padding:20,textAlign:'center',color:'var(--t3)',fontSize:12}}>No results</div>
-            ) : filtered().map((f, i, a) => (
-              <div key={f.id}>
-                <div onClick={() => onResult(f, 1.0)} className="tap"
-                  style={{display:'flex',justifyContent:'space-between',alignItems:'center',padding:'14px 18px',cursor:'pointer'}}>
-                  <div>
-                    <div style={{fontSize:13,fontWeight:600,color:'var(--t1)'}}>{f.name}</div>
-                    {f.hindi && <div style={{fontSize:10,color:'var(--t3)',marginTop:2}}>{f.hindi}</div>}
-                  </div>
-                  <div style={{textAlign:'right'}}>
-                    <div className="num" style={{fontSize:14,color:'var(--t1)'}}>{f.cal}</div>
-                    <div style={{fontSize:9,color:'var(--t3)'}}>kcal</div>
-                  </div>
-                </div>
-                {i < a.length - 1 && <div className="div" style={{marginLeft:18}}/>}
-              </div>
-            ))}
           </div>
         </div>
       )}
@@ -664,7 +632,7 @@ function ScanScreen({onResult, onBack}:{
       {/* Shutter */}
       {!manual && state === 'viewfinder' && (
         <div style={{position:'absolute',bottom:40,left:0,right:0,display:'flex',justifyContent:'center',zIndex:5}}>
-          <button onClick={doScan} aria-label="Capture" style={{width:74,height:74,borderRadius:999,background:'transparent',border:'3px solid #fff',display:'flex',alignItems:'center',justifyContent:'center',cursor:'pointer',transition:'transform 0.2s var(--spring)'}}
+          <button onClick={doCapture} aria-label="Capture" style={{width:74,height:74,borderRadius:999,background:'transparent',border:'3px solid #fff',display:'flex',alignItems:'center',justifyContent:'center',cursor:'pointer',transition:'transform 0.2s var(--spring)'}}
             onMouseDown={e => (e.currentTarget.style.transform='scale(0.92)')}
             onMouseUp  ={e => (e.currentTarget.style.transform='scale(1)')}>
             <div style={{width:56,height:56,borderRadius:999,background:'var(--green)'}}/>
@@ -675,30 +643,13 @@ function ScanScreen({onResult, onBack}:{
   )
 }
 
-// Lightweight image analysis — just luminance of the data-URL thumbnail.
-function estimateLuminance(dataUrl: string): number {
-  try {
-    const img = document.createElement('img')
-    img.src = dataUrl
-    // sync not possible; use the base64 length as a proxy for "brightness-ish"
-    return (dataUrl.length % 255)
-  } catch { return 128 }
-}
-function pickCandidates(bracket: number): Food[] {
-  // Three rough brackets → different likely foods
-  if (bracket < 85)  return [DB[2], DB[7], DB[13], DB[26]]           // darker: dal, poha, khichdi, bhindi
-  if (bracket < 170) return [DB[14], DB[0], DB[8], DB[19], DB[22]]   // mid: samosa, roti, idli, curd, pav bhaji
-  return [DB[9], DB[5], DB[6], DB[29], DB[20]]                        // bright: dosa, palak paneer, paneer masala, tandoori, banana
-}
-
 // ─── Confirm / quantity screen ───────────────────────────────────────
-function ConfirmScreen({food, confidence, photo, onAdd, onBack}:{
-  food: Food; confidence: number; photo?: string
+function ConfirmScreen({food, photo, onAdd, onBack}:{
+  food: Food; photo?: string
   onAdd: (entry: LogEntry) => void
   onBack: () => void
 }) {
   const [qty, setQty] = useState(1)
-  const isAI  = confidence < 1
   const cal   = Math.round(food.cal * qty)
   const prot  = f1(food.protein * qty)
   const carb  = f1(food.carbs * qty)
@@ -711,9 +662,8 @@ function ConfirmScreen({food, confidence, photo, onAdd, onBack}:{
       cal, protein: prot, carbs: carb, fat,
       time: timeNow(),
       date: todayKey(),
-      method: isAI ? 'scan' : 'manual',
-      confidence: isAI ? confidence : undefined,
-      photo: isAI ? photo : undefined,
+      method: photo ? 'scan' : 'manual',
+      photo,
     })
   }
 
@@ -732,11 +682,10 @@ function ConfirmScreen({food, confidence, photo, onAdd, onBack}:{
           )}
 
           <div style={{marginBottom:24}}>
-            {isAI && (
+            {photo && (
               <div style={{display:'flex',alignItems:'center',gap:6,marginBottom:10}}>
-                <div className="pulse" style={{width:5,height:5,borderRadius:999,background:'var(--green)'}}/>
                 <span style={{fontSize:10,fontWeight:600,color:'var(--green)',letterSpacing:1.4,textTransform:'uppercase'}}>
-                  AI · {Math.round(confidence*100)}% confidence
+                  Photo attached
                 </span>
               </div>
             )}
@@ -1136,7 +1085,7 @@ export default function App() {
   const [loaded, setLoaded] = useState(false)
   const [tab,    setTab]    = useState<Tab>('home')
   const [screen, setScreen] = useState<Screen>('dashboard')
-  const [scanCtx, setScanCtx] = useState<{food: Food; confidence: number; photo?: string} | null>(null)
+  const [scanCtx, setScanCtx] = useState<{food: Food; photo?: string} | null>(null)
 
   // Hydrate from IndexedDB on mount
   useEffect(() => {
@@ -1225,12 +1174,12 @@ export default function App() {
 
           {screen === 'scan' && (
             <ScanScreen
-              onResult={(food, confidence, photo) => { setScanCtx({food, confidence, photo}); setScreen('confirm') }}
+              onResult={(food, photo) => { setScanCtx({food, photo}); setScreen('confirm') }}
               onBack={() => { setScreen('dashboard'); setTab('home') }}/>
           )}
 
           {screen === 'confirm' && scanCtx && (
-            <ConfirmScreen food={scanCtx.food} confidence={scanCtx.confidence} photo={scanCtx.photo}
+            <ConfirmScreen food={scanCtx.food} photo={scanCtx.photo}
               onAdd={addEntry} onBack={() => setScreen('scan')}/>
           )}
 
