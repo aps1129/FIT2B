@@ -1,0 +1,19 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(code \"C:/Users/ARNAV/FIT2B\")",
+      "Bash(npm --version)",
+      "Bash(npx react-native:*)",
+      "Bash(echo $ANDROID_HOME)",
+      "Bash(echo $ANDROID_SDK_ROOT)",
+      "Bash(java -version)",
+      "Bash(adb devices:*)",
+      "Bash(emulator -list-avds)",
+      "Read(//c/Users/ARNAV/AppData/Local/**)",
+      "Read(//c/Program Files/**)",
+      "Bash(npm create:*)",
+      "Bash(npm install:*)",
+      "mcp__Claude_Preview__preview_start"
+    ]
+  }
+}
