@@ -9,8 +9,8 @@ import {
   DEFAULT_PROFILE, macroGoals, bmr, tdee,
   ACTIVITY_LABEL, GOAL_LABEL,
 } from './lib/bmr'
-import { todayKey, daysAgoKey, formatDay, labelForDate, timeNow, greeting, localDateKey } from './lib/date'
-import { startCamera, stopCamera, captureFrame, hasCameraSupport } from './lib/camera'
+import { todayKey, daysAgoKey, formatDay, labelForDate, timeNow, greeting } from './lib/date'
+import { startCamera, stopCamera, captureFrame } from './lib/camera'
 
 // ─── Food DB ─────────────────────────────────────────────────────────
 const DB: Food[] = [
@@ -495,7 +495,6 @@ function ScanScreen({onResult, onBack}:{
   const [manual, setManual] = useState(false)
   const [query,  setQuery]  = useState('')
 
-  // Start camera on mount; stop on unmount
   useEffect(() => {
     if (!videoRef.current) return
     let mounted = true
@@ -522,13 +521,13 @@ function ScanScreen({onResult, onBack}:{
     setState('picking')
   }
 
-  function filtered() {
+  const results = useMemo(() => {
     const q = query.trim().toLowerCase()
     if (!q) return DB.slice(0, 12)
     return DB.filter(f =>
       f.name.toLowerCase().includes(q) || (f.hindi ?? '').includes(q)
     ).slice(0, 12)
-  }
+  }, [query])
 
   return (
     <div style={{display:'flex',flexDirection:'column',height:'100%',background:'#000'}}>
@@ -606,9 +605,9 @@ function ScanScreen({onResult, onBack}:{
           </div>
           <div style={{flex:1,overflowY:'auto',padding:'0 16px 24px'}}>
             <div style={{background:'var(--s1)',borderRadius:16,overflow:'hidden'}}>
-              {filtered().length === 0 ? (
+              {results.length === 0 ? (
                 <div style={{padding:20,textAlign:'center',color:'var(--t3)',fontSize:12}}>No results</div>
-              ) : filtered().map((f, i, a) => (
+              ) : results.map((f, i, a) => (
                 <div key={f.id}>
                   <div onClick={() => onResult(f, photo ?? undefined)} className="tap"
                     style={{display:'flex',justifyContent:'space-between',alignItems:'center',padding:'14px 18px',cursor:'pointer'}}>
@@ -1224,5 +1223,3 @@ export default function App() {
   )
 }
 
-// Prevent unused-import warnings for helpers only used inline
-export { localDateKey }
