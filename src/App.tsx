@@ -11,40 +11,7 @@ import {
 } from './lib/bmr'
 import { todayKey, daysAgoKey, formatDay, labelForDate, timeNow, greeting } from './lib/date'
 import { startCamera, stopCamera, captureFrame } from './lib/camera'
-
-// ─── Food DB ─────────────────────────────────────────────────────────
-const DB: Food[] = [
-  {id:1,  name:'Roti',              hindi:'रोटी',       cal:70,  protein:2.5, carbs:14, fat:0.5, fiber:1.2, serving:'1 roti (30g)',     category:'Bread'},
-  {id:2,  name:'Aloo Paratha',      hindi:'आलू पराठा',  cal:200, protein:4.5, carbs:30, fat:7.5, fiber:2,   serving:'1 paratha (80g)',  category:'Bread'},
-  {id:3,  name:'Dal Tadka',         hindi:'दाल तड़का',  cal:180, protein:11,  carbs:24, fat:5,   fiber:5,   serving:'1 bowl (200ml)',   category:'Dal'},
-  {id:4,  name:'Rajma',             hindi:'राजमा',      cal:195, protein:13,  carbs:28, fat:4,   fiber:8,   serving:'1 bowl (200ml)',   category:'Dal'},
-  {id:5,  name:'Dal Makhani',       hindi:'दाल मखनी',   cal:240, protein:12,  carbs:26, fat:10,  fiber:7,   serving:'1 bowl (200ml)',   category:'Dal'},
-  {id:6,  name:'Palak Paneer',      hindi:'पालक पनीर',  cal:280, protein:16,  carbs:12, fat:19,  fiber:3,   serving:'1 bowl (200g)',    category:'Paneer'},
-  {id:7,  name:'Paneer Butter Masala',hindi:'पनीर बटर', cal:340, protein:16,  carbs:15, fat:25,  fiber:2,   serving:'1 bowl (200g)',    category:'Paneer'},
-  {id:8,  name:'Poha',              hindi:'पोहा',       cal:180, protein:3.5, carbs:35, fat:4,   fiber:1.5, serving:'1 plate (150g)',   category:'Breakfast'},
-  {id:9,  name:'Idli',              hindi:'इडली',       cal:60,  protein:2.5, carbs:12, fat:0.4, fiber:0.5, serving:'1 piece (50g)',    category:'Breakfast'},
-  {id:10, name:'Masala Dosa',       hindi:'मसाला डोसा', cal:280, protein:7,   carbs:45, fat:9,   fiber:2,   serving:'1 dosa (150g)',    category:'Breakfast'},
-  {id:11, name:'Upma',              hindi:'उपमा',       cal:200, protein:5,   carbs:32, fat:6,   fiber:2,   serving:'1 plate (180g)',   category:'Breakfast'},
-  {id:12, name:'Masala Chai',       hindi:'चाय',        cal:50,  protein:1.5, carbs:7,  fat:2,   fiber:0,   serving:'1 cup (150ml)',    category:'Beverage'},
-  {id:13, name:'Steamed Rice',      hindi:'चावल',       cal:240, protein:5,   carbs:53, fat:0.5, fiber:0.8, serving:'1 cup (180g)',     category:'Rice'},
-  {id:14, name:'Khichdi',           hindi:'खिचड़ी',     cal:200, protein:9,   carbs:32, fat:5,   fiber:4,   serving:'1 bowl (200g)',    category:'Rice'},
-  {id:15, name:'Samosa',            hindi:'समोसा',      cal:260, protein:4,   carbs:32, fat:13,  fiber:2.5, serving:'1 piece (100g)',   category:'Snack'},
-  {id:16, name:'Roasted Makhana',   hindi:'मखाना',      cal:90,  protein:3.5, carbs:16, fat:2,   fiber:0.5, serving:'1 cup (30g)',      category:'Snack'},
-  {id:17, name:'Soya Chunks',       hindi:'सोया',       cal:190, protein:22,  carbs:14, fat:5,   fiber:4,   serving:'1 bowl (150g)',    category:'Protein'},
-  {id:18, name:'Sprouts Salad',     hindi:'अंकुरित',    cal:110, protein:8,   carbs:16, fat:1,   fiber:5,   serving:'1 bowl (150g)',    category:'Protein'},
-  {id:19, name:'Full Fat Milk',     hindi:'दूध',        cal:150, protein:8,   carbs:12, fat:8,   fiber:0,   serving:'1 glass (250ml)',  category:'Dairy'},
-  {id:20, name:'Curd',              hindi:'दही',        cal:100, protein:5,   carbs:8,  fat:4,   fiber:0,   serving:'1 bowl (150g)',    category:'Dairy'},
-  {id:21, name:'Banana',            hindi:'केला',       cal:105, protein:1.3, carbs:27, fat:0.4, fiber:3.1, serving:'1 medium (120g)',  category:'Fruit'},
-  {id:22, name:'Apple',             hindi:'सेब',        cal:80,  protein:0.4, carbs:21, fat:0.2, fiber:3.3, serving:'1 medium (150g)',  category:'Fruit'},
-  {id:23, name:'Pav Bhaji',         hindi:'पाव भाजी',   cal:380, protein:9,   carbs:58, fat:13,  fiber:6,   serving:'1 plate (300g)',   category:'Street'},
-  {id:24, name:'Vada Pav',          hindi:'वड़ा पाव',   cal:290, protein:7,   carbs:44, fat:10,  fiber:3,   serving:'1 piece (130g)',   category:'Street'},
-  {id:25, name:'Aloo Gobi',         hindi:'आलू गोबी',   cal:160, protein:4,   carbs:22, fat:7,   fiber:4,   serving:'1 bowl (150g)',    category:'Sabzi'},
-  {id:26, name:'Bhindi Masala',     hindi:'भिंडी',      cal:130, protein:3.5, carbs:12, fat:8,   fiber:3.5, serving:'1 bowl (150g)',    category:'Sabzi'},
-  {id:27, name:'Egg Bhurji',        hindi:'अंडा भुर्जी', cal:200, protein:13,  carbs:6,  fat:14,  fiber:1,   serving:'2 eggs plate',     category:'Egg'},
-  {id:28, name:'Boiled Eggs',       hindi:'उबले अंडे',  cal:150, protein:12,  carbs:1,  fat:10,  fiber:0,   serving:'2 eggs',           category:'Egg'},
-  {id:29, name:'Chicken Curry',                         cal:280, protein:28,  carbs:10, fat:15,  fiber:2,   serving:'1 bowl (200g)',    category:'Non-Veg'},
-  {id:30, name:'Tandoori Chicken',                      cal:210, protein:30,  carbs:6,  fat:8,   fiber:1,   serving:'2 pieces (150g)',  category:'Non-Veg'},
-]
+import { FOODS as DB } from './lib/foods'
 
 // ─── Types ────────────────────────────────────────────────────────────
 type Screen = 'dashboard' | 'scan' | 'confirm' | 'log' | 'history' | 'profile' | 'onboarding'
